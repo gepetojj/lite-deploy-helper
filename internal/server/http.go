@@ -155,20 +155,22 @@ func (h *HTTPServer) handleGitHubWebhook(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	queued := h.queue.Enqueue(queue.Request{
+	req := queue.Request{
 		ProjectName: project.Name,
 		Commit:      event.After,
 		Source:      "github-webhook",
 		EnqueuedAt:  time.Now(),
-	})
-	if !queued {
-		w.WriteHeader(http.StatusAccepted)
-		_, _ = w.Write([]byte("already queued"))
-		return
 	}
 
+	// Respond immediately so GitHub receives 202 within its timeout.
+	// Enqueue runs in background to avoid blocking on channel/full queue.
 	w.WriteHeader(http.StatusAccepted)
 	_, _ = w.Write([]byte("queued"))
+	if flusher, ok := w.(http.Flusher); ok {
+		flusher.Flush()
+	}
+
+	go h.queue.Enqueue(req)
 }
 
 func validateGitHubSignature(secret, signature string, payload []byte) bool {

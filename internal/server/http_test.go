@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gepetojj/lite-deploy-helper/internal/config"
 	"github.com/gepetojj/lite-deploy-helper/internal/queue"
@@ -316,10 +317,13 @@ func TestHandleGitHubWebhook(t *testing.T) {
 			if rec.Code != tt.wantStatus {
 				t.Errorf("status = %d, want %d", rec.Code, tt.wantStatus)
 			}
-			if tt.wantEnqueue && len(q.enqueued) != 1 {
-				t.Errorf("enqueued = %d, want 1", len(q.enqueued))
-			}
-			if !tt.wantEnqueue && len(q.enqueued) != 0 {
+			if tt.wantEnqueue {
+				// Enqueue runs in goroutine; allow it to complete
+				time.Sleep(50 * time.Millisecond)
+				if len(q.enqueued) != 1 {
+					t.Errorf("enqueued = %d, want 1", len(q.enqueued))
+				}
+			} else if len(q.enqueued) != 0 {
 				t.Errorf("enqueued = %d, want 0", len(q.enqueued))
 			}
 		})
@@ -340,6 +344,8 @@ func TestHandleGitHubWebhook_EnqueuedPayload(t *testing.T) {
 	rec := httptest.NewRecorder()
 	srv.Handler.ServeHTTP(rec, req)
 
+	// Enqueue runs in goroutine; allow it to complete
+	time.Sleep(50 * time.Millisecond)
 	if len(q.enqueued) != 1 {
 		t.Fatalf("enqueued = %d, want 1", len(q.enqueued))
 	}
