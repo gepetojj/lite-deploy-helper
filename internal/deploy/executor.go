@@ -48,7 +48,7 @@ func (e *Executor) Deploy(ctx context.Context, req queue.Request) error {
 
 	repoAbsPath := filepath.Join(project.RootPath, project.RepoPath)
 	buildContextPath := filepath.Join(repoAbsPath, project.BasePath)
-	dockerfilePath := filepath.Join(project.BasePath, project.Dockerfile)
+	dockerfilePath := filepath.Join(buildContextPath, project.Dockerfile)
 	composeFile := filepath.Join(project.RootPath, project.ComposeFile)
 
 	e.log.Info("starting deploy",

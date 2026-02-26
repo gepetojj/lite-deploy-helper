@@ -305,6 +305,191 @@ func TestExecutor_Deploy_FullPipelineSuccess(t *testing.T) {
 	}
 }
 
+func TestExecutor_Deploy_DockerfileUsesAbsolutePath(t *testing.T) {
+	// Garante que o docker build recebe caminho absoluto para -f, evitando
+	// "open backend.Dockerfile: no such file or directory" quando o processo
+	// roda com CWD diferente do build context (ex: systemd).
+	dir := t.TempDir()
+	repoPath := filepath.Join(dir, "repo")
+	if err := os.MkdirAll(repoPath, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(repoPath, ".git"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	// Dockerfile customizado (não o padrão) em base_path "."
+	if err := os.WriteFile(filepath.Join(repoPath, "backend.Dockerfile"), []byte("FROM scratch"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	composePath := filepath.Join(dir, "docker-compose.yaml")
+	if err := os.WriteFile(composePath, []byte("version: '3'"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := &config.Config{
+		ImageTagEnvVar:     "LDH_IMAGE_TAG",
+		HealthcheckTimeout: config.Duration(90 * time.Second),
+		HealthcheckPoll:    config.Duration(100 * time.Millisecond),
+		Projects: []config.Project{
+			{
+				Name:               "p",
+				RootPath:           dir,
+				RepoPath:           "repo",
+				BasePath:           ".",
+				Dockerfile:         "backend.Dockerfile",
+				RepoURL:            "git@github.com:org/p.git",
+				GitHubRepository:   "org/p",
+				Image:              "img",
+				Branch:             "main",
+				ComposeFile:        "docker-compose.yaml",
+				ComposeProjectName: "proj",
+			},
+		},
+	}
+
+	runner := &recordingRunner{
+		responses: map[string]response{
+			"git remote set-url":  {stdout: "", err: nil},
+			"git fetch":           {stdout: "", err: nil},
+			"git checkout":        {stdout: "", err: nil},
+			"git reset":           {stdout: "", err: nil},
+			"docker build":        {stdout: "Successfully built", err: nil},
+			"docker compose":      {stdout: "", err: nil},
+			"ps --format":         {stdout: `[{"Name":"proj-app-1","State":"running","Status":"Up 2m (healthy)"}]`, err: nil},
+		},
+	}
+	exec := NewExecutorWithRunner(cfg, slog.Default(), runner)
+
+	err := exec.Deploy(context.Background(), queue.Request{
+		ProjectName: "p",
+		Commit:      "abc123",
+		Source:      "test",
+	})
+	if err != nil {
+		t.Fatalf("Deploy: %v", err)
+	}
+
+	var buildCall *call
+	for _, c := range runner.calls {
+		if c.bin == "docker" && len(c.args) > 0 && c.args[0] == "build" {
+			buildCall = &c
+			break
+		}
+	}
+	if buildCall == nil {
+		t.Fatal("docker build call not found")
+	}
+
+	// Encontra o argumento -f e verifica que é absoluto
+	for i := 0; i < len(buildCall.args)-1; i++ {
+		if buildCall.args[i] == "-f" {
+			dockerfilePath := buildCall.args[i+1]
+			if !filepath.IsAbs(dockerfilePath) {
+				t.Errorf("docker build -f deve receber caminho absoluto, got %q (relativo)", dockerfilePath)
+			}
+			expectedPath := filepath.Join(repoPath, "backend.Dockerfile")
+			if dockerfilePath != expectedPath {
+				t.Errorf("docker build -f = %q, want %q", dockerfilePath, expectedPath)
+			}
+			break
+		}
+	}
+}
+
+func TestExecutor_Deploy_BasePathNested_DockerfileAbsolute(t *testing.T) {
+	// base_path aninhado (ex: apps/backend) também deve produzir caminho absoluto
+	dir := t.TempDir()
+	repoPath := filepath.Join(dir, "repo")
+	nestedPath := filepath.Join(repoPath, "apps", "backend")
+	if err := os.MkdirAll(nestedPath, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(repoPath, ".git"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(nestedPath, "Dockerfile"), []byte("FROM scratch"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	composePath := filepath.Join(dir, "docker-compose.yaml")
+	if err := os.WriteFile(composePath, []byte("version: '3'"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := &config.Config{
+		ImageTagEnvVar:     "LDH_IMAGE_TAG",
+		HealthcheckTimeout: config.Duration(90 * time.Second),
+		HealthcheckPoll:    config.Duration(100 * time.Millisecond),
+		Projects: []config.Project{
+			{
+				Name:               "p",
+				RootPath:           dir,
+				RepoPath:           "repo",
+				BasePath:           "apps/backend",
+				Dockerfile:         "Dockerfile",
+				RepoURL:            "git@github.com:org/p.git",
+				GitHubRepository:   "org/p",
+				Image:              "img",
+				Branch:             "main",
+				ComposeFile:        "docker-compose.yaml",
+				ComposeProjectName: "proj",
+			},
+		},
+	}
+
+	runner := &recordingRunner{
+		responses: map[string]response{
+			"git remote set-url":  {stdout: "", err: nil},
+			"git fetch":           {stdout: "", err: nil},
+			"git checkout":        {stdout: "", err: nil},
+			"git reset":           {stdout: "", err: nil},
+			"docker build":        {stdout: "Successfully built", err: nil},
+			"docker compose":      {stdout: "", err: nil},
+			"ps --format":         {stdout: `[{"Name":"proj-app-1","State":"running","Status":"Up 2m (healthy)"}]`, err: nil},
+		},
+	}
+	exec := NewExecutorWithRunner(cfg, slog.Default(), runner)
+
+	err := exec.Deploy(context.Background(), queue.Request{
+		ProjectName: "p",
+		Commit:      "abc123",
+		Source:      "test",
+	})
+	if err != nil {
+		t.Fatalf("Deploy: %v", err)
+	}
+
+	var buildCall *call
+	for _, c := range runner.calls {
+		if c.bin == "docker" && len(c.args) > 0 && c.args[0] == "build" {
+			buildCall = &c
+			break
+		}
+	}
+	if buildCall == nil {
+		t.Fatal("docker build call not found")
+	}
+
+	for i := 0; i < len(buildCall.args)-1; i++ {
+		if buildCall.args[i] == "-f" {
+			dockerfilePath := buildCall.args[i+1]
+			if !filepath.IsAbs(dockerfilePath) {
+				t.Errorf("docker build -f deve receber caminho absoluto, got %q", dockerfilePath)
+			}
+			expectedPath := filepath.Join(repoPath, "apps", "backend", "Dockerfile")
+			if dockerfilePath != expectedPath {
+				t.Errorf("docker build -f = %q, want %q", dockerfilePath, expectedPath)
+			}
+			// build context (último arg) deve ser o base_path
+			wantCtx := filepath.Join(repoPath, "apps", "backend")
+			ctxPath := buildCall.args[len(buildCall.args)-1]
+			if ctxPath != wantCtx {
+				t.Errorf("docker build context = %q, want %q", ctxPath, wantCtx)
+			}
+			break
+		}
+	}
+}
+
 func TestExecutor_Deploy_ContextCancellationPropagated(t *testing.T) {
 	dir := t.TempDir()
 	repoPath := filepath.Join(dir, "repo")
