@@ -2,6 +2,19 @@
 
 Daemon em Go para deploy automatizado em VPS Linux via webhook do GitHub.
 
+## Instalação rápida
+
+```bash
+# Nova instalação
+curl -sL https://raw.githubusercontent.com/gepetojj/lite-deploy-helper/main/scripts/install.sh | sudo bash -s install
+
+# Atualização
+curl -sL https://raw.githubusercontent.com/gepetojj/lite-deploy-helper/main/scripts/install.sh | sudo bash -s update
+
+# Reinstalação
+curl -sL https://raw.githubusercontent.com/gepetojj/lite-deploy-helper/main/scripts/install.sh | sudo bash -s reinstall
+```
+
 ## O que faz
 
 - Endpoint unificado de webhook: `POST /webhook/github`
@@ -60,16 +73,13 @@ Campos principais por projeto:
 
 ## Instalação/Atualização automática
 
-Script: `scripts/install.sh`
+A forma mais simples é via `curl` (ver [Instalação rápida](#instalação-rápida) acima).
 
-- Nova instalação:
-  - `sudo ./scripts/install.sh install`
-- Atualização:
-  - `sudo ./scripts/install.sh update`
-- Reinstalação:
-  - `sudo ./scripts/install.sh reinstall`
+Com o repositório já clonado localmente:
 
-Ao rodar via `curl`, o script primeiro atualiza o repositório (fetch da `main`) e em seguida reexecuta a partir do código atualizado, garantindo que sempre use a versão mais recente.
+- Nova instalação: `sudo ./scripts/install.sh install`
+- Atualização: `sudo ./scripts/install.sh update`
+- Reinstalação: `sudo ./scripts/install.sh reinstall`
 
 Variáveis opcionais:
 
