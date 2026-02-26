@@ -95,6 +95,19 @@ func TestAllServicesHealthy(t *testing.T) {
 			true,
 			"proj-app-1:running",
 		},
+		{
+			"docker compose 2.21+ NDJSON format",
+			`{"Name":"spark-backend-1","State":"running","Status":"Up 5 minutes (healthy)"}
+{"Name":"spark-db-1","State":"running","Status":"Up 5 minutes"}`,
+			true,
+			"spark-backend-1:running, spark-db-1:running",
+		},
+		{
+			"NDJSON with Health field",
+			`{"Name":"app-1","State":"running","Status":"Up 2m","Health":"healthy"}`,
+			true,
+			"app-1:running",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
