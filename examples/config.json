@@ -1,0 +1,26 @@
+{
+	"listen_address": ":9090",
+	"webhook_path": "/webhook/github",
+	"admin_token": "CHANGE_ME_LONG_RANDOM_TOKEN",
+	"default_ref": "main",
+	"image_tag_env_var": "LDH_IMAGE_TAG",
+	"healthcheck_poll": "3s",
+	"healthcheck_timeout": "90s",
+	"projects": [
+		{
+			"name": "projeto-a",
+			"repo_url": "git@github.com:org/projeto-a.git",
+			"github_repository": "org/projeto-a",
+			"branch": "main",
+			"root_path": "/srv/ldh/projeto-a",
+			"repo_path": "projeto-a",
+			"base_path": ".",
+			"dockerfile": "Dockerfile",
+			"compose_file": "docker-compose.yaml",
+			"image": "org/projeto-a",
+			"compose_project_name": "projeto-a",
+			"webhook_secret": "CHANGE_ME_WEBHOOK_SECRET",
+			"extra_compose_args": []
+		}
+	]
+}
