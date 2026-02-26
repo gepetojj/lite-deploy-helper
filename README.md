@@ -69,6 +69,8 @@ Script: `scripts/install.sh`
 - Reinstalação:
   - `sudo ./scripts/install.sh reinstall`
 
+Ao rodar via `curl`, o script primeiro atualiza o repositório (fetch da `main`) e em seguida reexecuta a partir do código atualizado, garantindo que sempre use a versão mais recente.
+
 Variáveis opcionais:
 
 - `REPO_URL` (default `https://github.com/gepetojj/lite-deploy-helper.git`)

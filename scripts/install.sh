@@ -88,9 +88,36 @@ reinstall_flow() {
   restart_service
 }
 
+# Se não estamos rodando a partir do repo (ex: curl | bash), atualiza o repo e
+# reexecuta o script de lá para garantir que usamos a versão mais recente.
+ensure_running_from_repo() {
+  case "$ACTION" in
+    install|update|reinstall)
+      ;;
+    *)
+      return
+      ;;
+  esac
+
+  if [[ "${LDH_RUN_FROM_REPO:-}" == "1" ]]; then
+    return
+  fi
+
+  clone_or_update_repo
+  if [[ ! -f "$SRC_DIR/scripts/install.sh" ]]; then
+    echo "error: install.sh not found in repo at $SRC_DIR"
+    exit 1
+  fi
+  echo "reexecuting from updated repo..."
+  exec env LDH_RUN_FROM_REPO=1 REPO_URL="$REPO_URL" BRANCH="$BRANCH" SRC_DIR="$SRC_DIR" \
+    BINARY_PATH="$BINARY_PATH" SERVICE_PATH="$SERVICE_PATH" CONFIG_DIR="$CONFIG_DIR" \
+    CONFIG_PATH="$CONFIG_PATH" "$SRC_DIR/scripts/install.sh" "$ACTION"
+}
+
 main() {
   require_root
   ensure_deps
+  ensure_running_from_repo
 
   case "$ACTION" in
     install)
