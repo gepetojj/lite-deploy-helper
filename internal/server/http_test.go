@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -206,19 +207,24 @@ func TestHandleGitHubWebhook(t *testing.T) {
 	payload := []byte(`{"ref":"refs/heads/main","after":"abc123","repository":{"full_name":"org/proj-a"}}`)
 	sig := computeGitHubSignature("webhook-secret", payload)
 
+	formBody := []byte("payload=" + url.QueryEscape(string(payload)))
+	formSig := computeGitHubSignature("webhook-secret", formBody)
+
 	tests := []struct {
-		name       string
-		method     string
-		body       []byte
-		event      string
-		signature  string
-		wantStatus int
-		wantEnqueue bool
+		name         string
+		method       string
+		body         []byte
+		contentType  string
+		event        string
+		signature    string
+		wantStatus   int
+		wantEnqueue  bool
 	}{
 		{
 			"success",
 			http.MethodPost,
 			payload,
+			"",
 			"push",
 			sig,
 			http.StatusAccepted,
@@ -228,6 +234,7 @@ func TestHandleGitHubWebhook(t *testing.T) {
 			"wrong method",
 			http.MethodGet,
 			payload,
+			"",
 			"push",
 			sig,
 			http.StatusMethodNotAllowed,
@@ -237,6 +244,7 @@ func TestHandleGitHubWebhook(t *testing.T) {
 			"non-push event",
 			http.MethodPost,
 			payload,
+			"",
 			"ping",
 			sig,
 			http.StatusNoContent,
@@ -246,6 +254,7 @@ func TestHandleGitHubWebhook(t *testing.T) {
 			"invalid json",
 			http.MethodPost,
 			[]byte("not json"),
+			"",
 			"push",
 			sig,
 			http.StatusBadRequest,
@@ -255,6 +264,7 @@ func TestHandleGitHubWebhook(t *testing.T) {
 			"unknown repo",
 			http.MethodPost,
 			[]byte(`{"ref":"refs/heads/main","after":"abc","repository":{"full_name":"org/unknown"}}`),
+			"",
 			"push",
 			computeGitHubSignature("webhook-secret", []byte(`{"ref":"refs/heads/main","after":"abc","repository":{"full_name":"org/unknown"}}`)),
 			http.StatusNotFound,
@@ -264,6 +274,7 @@ func TestHandleGitHubWebhook(t *testing.T) {
 			"signature mismatch",
 			http.MethodPost,
 			payload,
+			"",
 			"push",
 			"sha256=invalid",
 			http.StatusUnauthorized,
@@ -273,16 +284,30 @@ func TestHandleGitHubWebhook(t *testing.T) {
 			"wrong branch",
 			http.MethodPost,
 			[]byte(`{"ref":"refs/heads/develop","after":"abc","repository":{"full_name":"org/proj-a"}}`),
+			"",
 			"push",
 			computeGitHubSignature("webhook-secret", []byte(`{"ref":"refs/heads/develop","after":"abc","repository":{"full_name":"org/proj-a"}}`)),
 			http.StatusNoContent,
 			false,
+		},
+		{
+			"success form-urlencoded",
+			http.MethodPost,
+			formBody,
+			"application/x-www-form-urlencoded",
+			"push",
+			formSig,
+			http.StatusAccepted,
+			true,
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			q.enqueued = nil
 			req := httptest.NewRequest(tt.method, "/webhook/github", strings.NewReader(string(tt.body)))
+			if tt.contentType != "" {
+				req.Header.Set("Content-Type", tt.contentType)
+			}
 			req.Header.Set("X-GitHub-Event", tt.event)
 			req.Header.Set("X-Hub-Signature-256", tt.signature)
 			rec := httptest.NewRecorder()

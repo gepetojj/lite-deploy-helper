@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -107,10 +108,24 @@ func (h *HTTPServer) handleGitHubWebhook(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	payload, err := io.ReadAll(io.LimitReader(r.Body, 2*1024*1024))
+	rawBody, err := io.ReadAll(io.LimitReader(r.Body, 2*1024*1024))
 	if err != nil {
 		http.Error(w, "invalid body", http.StatusBadRequest)
 		return
+	}
+
+	payload := rawBody
+	if ct := r.Header.Get("Content-Type"); strings.HasPrefix(ct, "application/x-www-form-urlencoded") {
+		values, err := url.ParseQuery(string(rawBody))
+		if err != nil {
+			http.Error(w, "invalid form body", http.StatusBadRequest)
+			return
+		}
+		payload = []byte(values.Get("payload"))
+		if len(payload) == 0 {
+			http.Error(w, "missing payload", http.StatusBadRequest)
+			return
+		}
 	}
 
 	var event githubPushEvent
@@ -124,7 +139,7 @@ func (h *HTTPServer) handleGitHubWebhook(w http.ResponseWriter, r *http.Request)
 		http.Error(w, "repository not configured", http.StatusNotFound)
 		return
 	}
-	if !validateGitHubSignature(project.WebhookSecret, r.Header.Get("X-Hub-Signature-256"), payload) {
+	if !validateGitHubSignature(project.WebhookSecret, r.Header.Get("X-Hub-Signature-256"), rawBody) {
 		http.Error(w, "signature mismatch", http.StatusUnauthorized)
 		return
 	}
